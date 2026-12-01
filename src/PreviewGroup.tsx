@@ -68,10 +68,10 @@ const Group: React.FC<PreviewGroupProps> = ({
   const { src, ...imgCommonProps } = mergedItems[current]?.data || {};
   // >>> Visible
   const [isShowPreview, setShowPreview] = useControlledState(!!previewOpen, previewOpen);
-  const triggerShowPreview = useEvent((next: boolean) => {
+  const triggerShowPreview = useEvent((next: boolean, nextCurrent?: number) => {
     setShowPreview(next);
     if (next !== isShowPreview) {
-      onOpenChange?.(next, { current });
+      onOpenChange?.(next, { current: nextCurrent ?? current });
     }
   });
 
@@ -84,9 +84,10 @@ const Group: React.FC<PreviewGroupProps> = ({
         ? mergedItems.findIndex(item => item.data.src === imageSrc)
         : mergedItems.findIndex(item => item.id === id);
 
-      setCurrent(index < 0 ? 0 : index);
+      const nextCurrent = index < 0 ? 0 : index;
+      setCurrent(nextCurrent);
 
-      triggerShowPreview(true);
+      triggerShowPreview(true, nextCurrent);
       setMousePosition({ x: mouseX, y: mouseY });
 
       setKeepOpenIndex(true);
