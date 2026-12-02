@@ -87,7 +87,9 @@ const Group: React.FC<PreviewGroupProps> = ({
       const nextCurrent = index < 0 ? 0 : index;
       setCurrent(nextCurrent);
 
-      triggerShowPreview(true, nextCurrent);
+      // A controlled `current` is the source of truth, so only report the clicked index
+      // when `current` is uncontrolled.
+      triggerShowPreview(true, currentIndex === undefined ? nextCurrent : undefined);
       setMousePosition({ x: mouseX, y: mouseY });
 
       setKeepOpenIndex(true);
