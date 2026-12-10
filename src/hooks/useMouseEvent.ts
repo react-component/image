@@ -1,4 +1,3 @@
-import { warning } from '@rc-component/util';
 import type React from 'react';
 import { useEffect, useRef, useState } from 'react';
 import getFixScaleEleTransPosition from '../getFixScaleEleTransPosition';
@@ -8,6 +7,18 @@ import type {
   TransformType,
   UpdateTransformFunc,
 } from './useImageTransform';
+
+function getMouseEventWindows(view: Window): Window[] {
+  let outer = view;
+  // frameElement is null at the top level and at a cross-origin boundary.
+  let parent = outer.frameElement?.ownerDocument.defaultView;
+  while (parent) {
+    outer = parent;
+    parent = outer.frameElement?.ownerDocument.defaultView;
+  }
+
+  return outer === view ? [view] : [view, outer];
+}
 
 export default function useMouseEvent(
   imgRef: React.MutableRefObject<HTMLImageElement>,
@@ -98,34 +109,19 @@ export default function useMouseEvent(
   };
 
   useEffect(() => {
-    if (movable) {
-      window.addEventListener('mouseup', onMouseUp, false);
-      window.addEventListener('mousemove', onMouseMove, false);
+    if (!movable) return;
 
-      try {
-        // Resolve if in iframe lost event
-        /* istanbul ignore next */
-        if (window.top !== window.self) {
-          window.top.addEventListener('mouseup', onMouseUp, false);
-          window.top.addEventListener('mousemove', onMouseMove, false);
-        }
-      } catch (error) {
-        /* istanbul ignore next */
-        warning(false, `[rc-image] ${error}`);
-      }
-    }
+    const targets = getMouseEventWindows(window);
+    targets.forEach(target => {
+      target.addEventListener('mouseup', onMouseUp);
+      target.addEventListener('mousemove', onMouseMove);
+    });
 
     return () => {
-      window.removeEventListener('mouseup', onMouseUp);
-      window.removeEventListener('mousemove', onMouseMove);
-
-      /* istanbul ignore next */
-      try {
-        window.top?.removeEventListener('mouseup', onMouseUp);
-        window.top?.removeEventListener('mousemove', onMouseMove);
-      } catch (error) {
-        // Do nothing
-      }
+      targets.forEach(target => {
+        target.removeEventListener('mouseup', onMouseUp);
+        target.removeEventListener('mousemove', onMouseMove);
+      });
     };
   }, [open, isMoving, x, y, rotate, movable]);
 

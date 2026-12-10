@@ -1,60 +1,96 @@
+/** @jest-environment ./tests/utils/iframeEnvironment.cjs */
+import { render } from '@testing-library/react';
 import React from 'react';
-import { render, fireEvent, act } from '@testing-library/react';
 import Image from '../src';
 
-describe('CrossOrigin', () => {
-  beforeEach(() => {
-    jest.useFakeTimers();
-  });
+declare function setWindowTop(top: Window): void;
 
+function spyOnDragListeners(view: Window) {
+  const add = jest.spyOn(view, 'addEventListener');
+  const remove = jest.spyOn(view, 'removeEventListener');
+  const dragEvents = ([type]: [string, ...unknown[]]) => type === 'mousemove' || type === 'mouseup';
+  return {
+    added: () => add.mock.calls.filter(dragEvents),
+    removed: () => remove.mock.calls.filter(dragEvents),
+  };
+}
+
+describe('iframe preview drag listeners', () => {
   afterEach(() => {
-    jest.useRealTimers();
+    setWindowTop(window);
     jest.restoreAllMocks();
   });
 
-  it('should not crash when window.top access throws SecurityError', () => {
-    // Mock window.top to throw SecurityError on access
-    const originalTop = window.top;
-    
-    // Try to define a property that throws when accessed
-    // Note: In some jsdom environments window.top might be non-configurable.
-    // If this fails, we might need a different strategy, but this is the standard way to mock cross-origin.
-    try {
-      Object.defineProperty(window, 'top', {
-        get: () => {
-          throw new DOMException('Permission denied to access property "removeEventListener" on cross-origin object', 'SecurityError');
+  it('keeps drag listeners local when the parent is cross-origin', () => {
+    const denied = jest.fn(() => {
+      throw new DOMException('Cross-origin window', 'SecurityError');
+    });
+    setWindowTop(
+      Object.defineProperties(
+        {},
+        {
+          addEventListener: { get: denied },
+          removeEventListener: { get: denied },
         },
-        configurable: true,
-      });
-    } catch (e) {
-      // Fallback: If we can't mock window.top, we skip this specific test implementation details
-      // and rely on the fact that we modified the source code.
-      // But let's try to verify if we can mock it.
-      console.warn('Could not mock window.top:', e);
-      return;
-    }
-
-    const { container, unmount } = render(
-      <Image
-        src="https://zos.alipayobjects.com/rmsportal/jkjgkEfvpUPVyRjUImniVslZfWPnJuuZ.png"
-      />,
+      ) as Window,
     );
 
-    // Open preview to trigger the effect that binds events
-    fireEvent.click(container.querySelector('.rc-image'));
-    act(() => {
-      jest.runAllTimers();
-    });
+    const local = spyOnDragListeners(window);
+    const { unmount } = render(<Image src="test.png" preview={{ open: true }} />);
 
-    // Unmount should trigger the cleanup function where the crash happened
-    expect(() => {
+    expect(
+      local
+        .added()
+        .map(([type]) => type)
+        .sort(),
+    ).toEqual(['mousemove', 'mouseup']);
+    unmount();
+    expect(denied).not.toHaveBeenCalled();
+    expect(local.removed()).toEqual(local.added());
+  });
+
+  it('uses the outermost reachable window in a nested iframe', () => {
+    const frame = document.createElement('iframe');
+    document.body.appendChild(frame);
+    try {
+      const ancestor = frame.contentWindow;
+      const middleFrame = ancestor.document.createElement('iframe');
+      ancestor.document.body.appendChild(middleFrame);
+      // The preview window sits inside middleFrame; ancestor is the last same-origin window.
+      jest
+        .spyOn(window, 'frameElement', 'get')
+        .mockReturnValue(middleFrame.contentDocument.createElement('iframe'));
+      jest.spyOn(ancestor, 'frameElement', 'get').mockReturnValue(null);
+      const local = spyOnDragListeners(window);
+      const outer = spyOnDragListeners(ancestor);
+      const middle = spyOnDragListeners(middleFrame.contentWindow);
+      const { unmount } = render(<Image src="test.png" preview={{ open: true }} />);
+
+      expect(outer.added()).toHaveLength(2);
+      expect(outer.added()).toEqual(local.added());
+      expect(middle.added()).toEqual([]);
       unmount();
-    }).not.toThrow();
+      expect(outer.removed()).toEqual(outer.added());
+      expect(local.removed()).toEqual(local.added());
+    } finally {
+      frame.remove();
+    }
+  });
 
-    // Restore window.top
-    Object.defineProperty(window, 'top', {
-      value: originalTop,
-      configurable: true,
-    });
+  it('only removes listeners installed while movable was enabled', () => {
+    const local = spyOnDragListeners(window);
+    const { rerender, unmount } = render(
+      <Image src="test.png" preview={{ open: true, movable: false }} />,
+    );
+    expect(local.added()).toEqual([]);
+
+    rerender(<Image src="test.png" preview={{ open: true }} />);
+    expect(local.removed()).toEqual([]);
+    expect(local.added()).toHaveLength(2);
+
+    rerender(<Image src="test.png" preview={{ open: true, movable: false }} />);
+    expect(local.removed()).toEqual(local.added());
+    unmount();
+    expect(local.removed()).toEqual(local.added());
   });
 });
