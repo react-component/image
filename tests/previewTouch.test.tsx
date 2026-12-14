@@ -19,7 +19,7 @@ describe('Touch Events', () => {
 
     fireEvent.click(container.querySelector('.rc-image'));
 
-    const previewImgDom = document.querySelector('.rc-image-preview-img');
+    const previewImgDom = document.querySelector<HTMLImageElement>('.rc-image-preview-img');
 
     fireEvent.touchStart(previewImgDom, {
       touches: [{ clientX: 0, clientY: 0 }],
@@ -47,8 +47,8 @@ describe('Touch Events', () => {
     // Correct the position when the image moves out of the current window
     expect(previewImgDom).toHaveStyle({
       transform: 'translate3d(0px, 0px, 0) scale3d(1, 1, 1) rotate(0deg)',
-      transitionDuration: undefined,
     });
+    expect(previewImgDom.style.transitionDuration).toBe('');
   });
 
   it('touch zoom', () => {
@@ -58,7 +58,7 @@ describe('Touch Events', () => {
 
     fireEvent.click(container.querySelector('.rc-image'));
 
-    const previewImgDom = document.querySelector('.rc-image-preview-img');
+    const previewImgDom = document.querySelector<HTMLImageElement>('.rc-image-preview-img');
 
     fireEvent.touchStart(previewImgDom, {
       touches: [
@@ -87,8 +87,8 @@ describe('Touch Events', () => {
 
     expect(previewImgDom).toHaveStyle({
       transform: 'translate3d(-50px, -50px, 0) scale3d(2, 2, 1) rotate(0deg)',
-      transitionDuration: undefined,
     });
+    expect(previewImgDom.style.transitionDuration).toBe('');
   });
 
   it('Calculation of the center point during image scaling', () => {
