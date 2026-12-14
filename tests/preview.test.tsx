@@ -886,7 +886,7 @@ describe('Preview', () => {
     expect(document.querySelectorAll('.rc-image-preview.preview-root')).toHaveLength(1);
 
     expect(document.querySelector('.rc-image.image-root')).toHaveStyle({
-      color: 'red',
+      color: 'rgb(255, 0, 0)',
     });
     expect(document.querySelector('.rc-image.image-root')).not.toHaveStyle({
       background: 'green',
@@ -895,7 +895,7 @@ describe('Preview', () => {
       background: 'green',
     });
     expect(document.querySelector('.rc-image-preview.preview-root')).not.toHaveStyle({
-      color: 'red',
+      color: 'rgb(255, 0, 0)',
     });
   });
 
@@ -1228,12 +1228,12 @@ describe('Preview', () => {
       },
     };
     const customStyles = {
-      cover: { color: 'red' },
+      cover: { color: 'rgb(255, 0, 0)' },
       popup: {
-        mask: { color: 'red' },
-        actions: { backgroundColor: 'blue' },
+        mask: { color: 'rgb(255, 0, 0)' },
+        actions: { backgroundColor: 'rgb(0, 0, 255)' },
         root: { border: '1px solid green' },
-        close: { color: 'purple' },
+        close: { color: 'rgb(128, 0, 128)' },
       },
     };
     const { baseElement } = render(
