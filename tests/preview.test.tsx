@@ -699,6 +699,45 @@ describe('Preview', () => {
     jest.restoreAllMocks();
   });
 
+  it.each([
+    ['horizontally', 120, 0],
+    ['vertically', 0, 120],
+  ])('repositions a preview after dragging %s', (_, pageX, pageY) => {
+    const clientWidth = jest
+      .spyOn(document.documentElement, 'clientWidth', 'get')
+      .mockReturnValue(800);
+    const imageSize = spyElementPrototypes(HTMLImageElement, {
+      offsetWidth: { get: () => 240 },
+      offsetHeight: { get: () => 140 },
+    });
+    const onTransform = jest.fn();
+    try {
+      const { container } = render(<Image src="test.png" preview={{ onTransform }} />);
+      fireEvent.click(container.querySelector('.rc-image'));
+      const previewImage = document.querySelector('.rc-image-preview-img');
+
+      fireMouseEvent('mouseDown', previewImage, { pageX: 0, pageY: 0, button: 0 });
+      fireMouseEvent('mouseMove', window, { pageX, pageY });
+      expect(previewImage).toHaveStyle({
+        transform: `translate3d(${pageX}px, ${pageY}px, 0) scale3d(1, 1, 1) rotate(0deg)`,
+      });
+
+      fireMouseEvent('mouseUp', window);
+      expect(previewImage).toHaveStyle({
+        transform: 'translate3d(0px, 0px, 0) scale3d(1, 1, 1) rotate(0deg)',
+      });
+      expect(onTransform).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          action: 'dragRebound',
+          transform: expect.objectContaining({ x: 0, y: 0 }),
+        }),
+      );
+    } finally {
+      clientWidth.mockRestore();
+      imageSize.mockRestore();
+    }
+  });
+
   it('PreviewGroup render', () => {
     const { container } = render(
       <Image.PreviewGroup
