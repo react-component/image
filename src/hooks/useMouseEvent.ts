@@ -61,7 +61,7 @@ export default function useMouseEvent(
 
       /** No need to restore the position when the picture is not moved, So as not to interfere with the click */
       const { transformX, transformY } = startPositionInfo.current;
-      const hasChangedPosition = x !== transformX && y !== transformY;
+      const hasChangedPosition = x !== transformX || y !== transformY;
       if (!hasChangedPosition) return;
 
       const width = imgRef.current.offsetWidth * scale;
