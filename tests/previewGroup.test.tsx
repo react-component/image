@@ -452,4 +452,54 @@ describe('PreviewGroup', () => {
 
     expect(document.querySelector('.rc-image-preview.custom-className')).toBeTruthy();
   });
+
+  it('onOpenChange should keep the controlled current', () => {
+    const onOpenChange = jest.fn();
+    const { container } = render(
+      <Image.PreviewGroup preview={{ current: 0, onOpenChange }}>
+        <Image src="src1" className="firstImg" />
+        <Image src="src2" className="secondImg" />
+        <Image src="src3" className="thirdImg" />
+      </Image.PreviewGroup>,
+    );
+
+    fireEvent.click(container.querySelector('.thirdImg'));
+    act(() => {
+      jest.runAllTimers();
+    });
+
+    expect(onOpenChange).toHaveBeenLastCalledWith(true, { current: 0 });
+  });
+
+  it('onOpenChange should receive clicked image index as current', () => {
+    const onOpenChange = jest.fn();
+    const { container } = render(
+      <Image.PreviewGroup preview={{ onOpenChange }}>
+        <Image src="src1" className="firstImg" />
+        <Image src="src2" className="secondImg" />
+        <Image src="src3" className="thirdImg" />
+      </Image.PreviewGroup>,
+    );
+
+    fireEvent.click(container.querySelector('.thirdImg'));
+    act(() => {
+      jest.runAllTimers();
+    });
+
+    expect(onOpenChange).toHaveBeenLastCalledWith(true, { current: 2 });
+
+    fireEvent.click(document.querySelector('.rc-image-preview-close'));
+    act(() => {
+      jest.runAllTimers();
+    });
+
+    expect(onOpenChange).toHaveBeenLastCalledWith(false, { current: 2 });
+
+    fireEvent.click(container.querySelector('.secondImg'));
+    act(() => {
+      jest.runAllTimers();
+    });
+
+    expect(onOpenChange).toHaveBeenLastCalledWith(true, { current: 1 });
+  });
 });
