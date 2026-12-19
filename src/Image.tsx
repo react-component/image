@@ -76,11 +76,17 @@ export interface ImageProps
   onKeyDown?: (e: React.KeyboardEvent<HTMLDivElement>) => void;
 }
 
-interface CompoundedComponent<P> extends React.FC<P> {
+export interface ImageRef {
+  nativeElement: HTMLDivElement;
+}
+
+interface CompoundedComponent<P> extends React.ForwardRefExoticComponent<
+  P & React.RefAttributes<ImageRef>
+> {
   PreviewGroup: typeof PreviewGroup;
 }
 
-const ImageInternal: CompoundedComponent<ImageProps> = props => {
+const ImageInternal = React.forwardRef<ImageRef, ImageProps>((props, ref) => {
   const {
     // Misc
     prefixCls = 'rc-image',
@@ -232,11 +238,19 @@ const ImageInternal: CompoundedComponent<ImageProps> = props => {
     }
   };
 
+  // ============================ Ref =============================
+  const rootRef = React.useRef<HTMLDivElement>(null);
+
+  React.useImperativeHandle(ref, () => ({
+    nativeElement: rootRef.current!,
+  }));
+
   // =========================== Render ===========================
   return (
     <>
       <div
         {...otherProps}
+        ref={rootRef}
         className={clsx(prefixCls, rootClassName, classNames.root, {
           [`${prefixCls}-error`]: status === 'error',
         })}
@@ -316,7 +330,7 @@ const ImageInternal: CompoundedComponent<ImageProps> = props => {
       )}
     </>
   );
-};
+}) as CompoundedComponent<ImageProps>;
 
 ImageInternal.PreviewGroup = PreviewGroup;
 
