@@ -43,8 +43,10 @@ export interface PreviewConfig extends Omit<InternalPreviewConfig, 'countRender'
 
 export type SemanticName = 'root' | 'image' | 'cover';
 
-export interface ImageProps
-  extends Omit<React.ImgHTMLAttributes<HTMLImageElement>, 'placeholder' | 'onClick' | 'onKeyDown'> {
+export interface ImageProps extends Omit<
+  React.ImgHTMLAttributes<HTMLImageElement>,
+  'placeholder' | 'onClick' | 'onKeyDown'
+> {
   // Misc
   prefixCls?: string;
   previewPrefixCls?: string;
@@ -76,11 +78,17 @@ export interface ImageProps
   onKeyDown?: (e: React.KeyboardEvent<HTMLDivElement>) => void;
 }
 
-interface CompoundedComponent<P> extends React.FC<P> {
+export interface ImageRef {
+  nativeElement: HTMLDivElement;
+}
+
+interface CompoundedComponent<P> extends React.ForwardRefExoticComponent<
+  P & React.RefAttributes<ImageRef>
+> {
   PreviewGroup: typeof PreviewGroup;
 }
 
-const ImageInternal: CompoundedComponent<ImageProps> = props => {
+const ImageInternal = React.forwardRef<ImageRef, ImageProps>((props, ref) => {
   const {
     // Misc
     prefixCls = 'rc-image',
@@ -232,18 +240,30 @@ const ImageInternal: CompoundedComponent<ImageProps> = props => {
     }
   };
 
+  // ============================ Ref =============================
+  const rootRef = React.useRef<HTMLDivElement>(null);
+
+  React.useImperativeHandle(
+    ref,
+    () => ({
+      nativeElement: rootRef.current!,
+    }),
+    [],
+  );
+
   // =========================== Render ===========================
   return (
     <>
       <div
         {...otherProps}
+        ref={rootRef}
         className={clsx(prefixCls, rootClassName, classNames.root, {
           [`${prefixCls}-error`]: status === 'error',
         })}
         onClick={canPreview ? onPreview : onClick}
         role={canPreview ? 'button' : otherProps.role}
         tabIndex={canPreview && otherProps.tabIndex == null ? 0 : otherProps.tabIndex}
-        aria-label={canPreview ? otherProps['aria-label'] ?? alt : otherProps['aria-label']}
+        aria-label={canPreview ? (otherProps['aria-label'] ?? alt) : otherProps['aria-label']}
         onKeyDown={onPreviewKeyDown}
         style={{
           width,
@@ -316,7 +336,7 @@ const ImageInternal: CompoundedComponent<ImageProps> = props => {
       )}
     </>
   );
-};
+}) as CompoundedComponent<ImageProps>;
 
 ImageInternal.PreviewGroup = PreviewGroup;
 
