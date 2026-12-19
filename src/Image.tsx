@@ -43,8 +43,10 @@ export interface PreviewConfig extends Omit<InternalPreviewConfig, 'countRender'
 
 export type SemanticName = 'root' | 'image' | 'cover';
 
-export interface ImageProps
-  extends Omit<React.ImgHTMLAttributes<HTMLImageElement>, 'placeholder' | 'onClick' | 'onKeyDown'> {
+export interface ImageProps extends Omit<
+  React.ImgHTMLAttributes<HTMLImageElement>,
+  'placeholder' | 'onClick' | 'onKeyDown'
+> {
   // Misc
   prefixCls?: string;
   previewPrefixCls?: string;
@@ -241,9 +243,13 @@ const ImageInternal = React.forwardRef<ImageRef, ImageProps>((props, ref) => {
   // ============================ Ref =============================
   const rootRef = React.useRef<HTMLDivElement>(null);
 
-  React.useImperativeHandle(ref, () => ({
-    nativeElement: rootRef.current!,
-  }));
+  React.useImperativeHandle(
+    ref,
+    () => ({
+      nativeElement: rootRef.current!,
+    }),
+    [],
+  );
 
   // =========================== Render ===========================
   return (
@@ -257,7 +263,7 @@ const ImageInternal = React.forwardRef<ImageRef, ImageProps>((props, ref) => {
         onClick={canPreview ? onPreview : onClick}
         role={canPreview ? 'button' : otherProps.role}
         tabIndex={canPreview && otherProps.tabIndex == null ? 0 : otherProps.tabIndex}
-        aria-label={canPreview ? otherProps['aria-label'] ?? alt : otherProps['aria-label']}
+        aria-label={canPreview ? (otherProps['aria-label'] ?? alt) : otherProps['aria-label']}
         onKeyDown={onPreviewKeyDown}
         style={{
           width,

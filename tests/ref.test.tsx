@@ -48,4 +48,27 @@ describe('Ref', () => {
     expect(container.querySelector('.rc-image-error')).toBeTruthy();
     expect(ref.current?.nativeElement).toBe(container.querySelector('.rc-image'));
   });
+
+  it('should keep the same handle across re-renders', () => {
+    const ref = React.createRef<ImageRef>();
+    const { rerender } = render(<Image ref={ref} src={src} />);
+    const first = ref.current;
+
+    rerender(<Image ref={ref} src={src} alt="changed" />);
+
+    expect(ref.current).toBe(first);
+  });
+
+  it('should not loop when a callback ref stores the handle in state', () => {
+    let renders = 0;
+    const Demo = () => {
+      const [, setHandle] = React.useState<ImageRef | null>(null);
+      renders += 1;
+      return <Image ref={setHandle} src={src} preview={false} />;
+    };
+
+    render(<Demo />);
+
+    expect(renders).toBeLessThan(5);
+  });
 });
