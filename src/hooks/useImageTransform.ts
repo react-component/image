@@ -61,6 +61,12 @@ export default function useImageTransform(
   const [transform, setTransform] = useState(initialTransform);
 
   const resetTransform = (action: TransformAction) => {
+    // A transform queued for the previous image must not run after reset.
+    if (frame.current !== null) {
+      raf.cancel(frame.current);
+      frame.current = null;
+      queue.current = [];
+    }
     setTransform(initialTransform);
     if (!isEqual(initialTransform, transform)) {
       onTransform?.({ transform: initialTransform, action });

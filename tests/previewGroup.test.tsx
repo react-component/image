@@ -383,6 +383,31 @@ describe('PreviewGroup', () => {
     );
   });
 
+  it('discards a pending rotation when switching images before the next frame', () => {
+    const onTransform = jest.fn();
+    render(<Image.PreviewGroup preview={{ open: true, onTransform }} items={['src1', 'src2']} />);
+
+    const rotate = () =>
+      fireEvent.click(document.querySelector('.rc-image-preview-actions-action-rotateRight'));
+    rotate();
+    fireEvent.click(document.querySelector('.rc-image-preview-switch-next'));
+    act(() => {
+      jest.runAllTimers();
+    });
+
+    const image = document.querySelector<HTMLImageElement>('.rc-image-preview-img');
+    expect(image).toHaveAttribute('src', 'src2');
+    expect(image.style.transform).toContain('rotate(0deg)');
+    expect(onTransform).not.toHaveBeenCalled();
+
+    rotate();
+    act(() => {
+      jest.runAllTimers();
+    });
+    expect(image.style.transform).toContain('rotate(90deg)');
+    expect(onTransform).toHaveBeenCalledTimes(1);
+  });
+
   it('onTransform should be triggered when switch', () => {
     const onTransform = jest.fn();
     render(
