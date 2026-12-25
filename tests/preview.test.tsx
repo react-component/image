@@ -1273,6 +1273,17 @@ describe('Preview', () => {
     expect(wrapper).toHaveAttribute('tabindex', '0');
   });
 
+  it.each(['Enter', ' '])('respects a cancelled preview key (%s)', key => {
+    const onOpenChange = jest.fn();
+    const { container } = render(
+      <Image src="src" onKeyDown={event => event.preventDefault()} preview={{ onOpenChange }} />,
+    );
+
+    fireEvent.keyDown(container.querySelector('.rc-image')!, { key });
+
+    expect(onOpenChange).not.toHaveBeenCalled();
+  });
+
   it('Pressing Enter on image wrapper should open preview', () => {
     const { container } = render(<Image src="src" alt="keyboard open" />);
 

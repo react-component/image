@@ -209,7 +209,7 @@ const ImageInternal: CompoundedComponent<ImageProps> = props => {
   const onPreviewKeyDown: React.KeyboardEventHandler<HTMLDivElement> = event => {
     onKeyDown?.(event);
 
-    if (!canPreview) {
+    if (!canPreview || event.defaultPrevented) {
       return;
     }
 
