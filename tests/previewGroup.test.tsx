@@ -322,6 +322,28 @@ describe('PreviewGroup', () => {
     expect(document.querySelector('.rc-image-preview-img')).toHaveAttribute('src', 'src3');
   });
 
+  it('keeps the current preview in bounds when the album shrinks', () => {
+    const album = (items: string[]) => (
+      <Image.PreviewGroup items={items}>
+        <Image src="src1" />
+      </Image.PreviewGroup>
+    );
+    const { container, rerender } = render(album(['src1', 'src2', 'src3']));
+    fireEvent.click(container.querySelector('.rc-image'));
+    fireEvent.click(document.querySelector('.rc-image-preview-switch-next'));
+    fireEvent.click(document.querySelector('.rc-image-preview-switch-next'));
+    expect(document.querySelector('.rc-image-preview-img')).toHaveAttribute('src', 'src3');
+
+    rerender(album(['src1', 'src2']));
+    expect(document.querySelector('.rc-image-preview-img')).toHaveAttribute('src', 'src2');
+    expect(document.querySelector('.rc-image-preview-progress')).toHaveTextContent('2 / 2');
+
+    rerender(album(['src1', 'src2', 'replacement']));
+    expect(document.querySelector('.rc-image-preview-img')).toHaveAttribute('src', 'src2');
+    fireEvent.click(document.querySelector('.rc-image-preview-switch-prev'));
+    expect(document.querySelector('.rc-image-preview-img')).toHaveAttribute('src', 'src1');
+  });
+
   it('album mode: object item', () => {
     const { container } = render(
       <Image.PreviewGroup

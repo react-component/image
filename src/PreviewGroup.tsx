@@ -60,7 +60,18 @@ const Group: React.FC<PreviewGroupProps> = ({
 
   // ========================= Preview ==========================
   // >>> Index
-  const [current, setCurrent] = useControlledState(0, currentIndex);
+  const [innerCurrent, setCurrent] = useControlledState(0, currentIndex);
+  const current =
+    currentIndex === undefined
+      ? Math.min(innerCurrent, Math.max(mergedItems.length - 1, 0))
+      : innerCurrent;
+
+  // Do not restore an out-of-range index when new items are added later.
+  React.useEffect(() => {
+    if (innerCurrent !== current) {
+      setCurrent(current);
+    }
+  }, [innerCurrent, current, setCurrent]);
 
   const [keepOpenIndex, setKeepOpenIndex] = useState(false);
 
