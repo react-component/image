@@ -38,6 +38,29 @@ describe('Placeholder', () => {
     expect(container.querySelector('.rc-image-placeholder')).toBeFalsy();
   });
 
+  it('reports only thumbnail loads with the image as currentTarget', () => {
+    const targets: HTMLImageElement[] = [];
+    const captures: HTMLImageElement[] = [];
+    const { container } = render(
+      <Image
+        src="photo.png"
+        placeholder={<img src="placeholder.png" alt="" />}
+        onLoadCapture={event => captures.push(event.currentTarget)}
+        onLoad={event => targets.push(event.currentTarget)}
+      />,
+    );
+    const image = container.querySelector('.rc-image-img');
+
+    fireEvent.load(container.querySelector('.rc-image-placeholder img'));
+    expect(targets).toEqual([]);
+    expect(captures).toEqual([]);
+
+    fireEvent.load(image);
+    expect(targets).toEqual([image]);
+    expect(captures).toEqual([image]);
+    expect(container.querySelector('.rc-image-placeholder')).toBeNull();
+  });
+
   it('Hide placeholder when load from cache', () => {
     const domSpy = spyElementPrototypes(HTMLImageElement, {
       complete: {
