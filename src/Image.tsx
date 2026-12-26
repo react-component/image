@@ -108,6 +108,8 @@ const ImageInternal: CompoundedComponent<ImageProps> = props => {
 
     // Events
     onClick,
+    onLoad,
+    onLoadCapture,
     onError,
     onKeyDown,
     ...otherProps
@@ -270,6 +272,11 @@ const ImageInternal: CompoundedComponent<ImageProps> = props => {
           {...srcAndOnload}
           width={width}
           height={height}
+          onLoadCapture={onLoadCapture}
+          onLoad={event => {
+            srcAndOnload.onLoad?.();
+            onLoad?.(event);
+          }}
           onError={onError}
         />
 
