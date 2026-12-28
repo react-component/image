@@ -65,7 +65,7 @@ const Group: React.FC<PreviewGroupProps> = ({
   const [keepOpenIndex, setKeepOpenIndex] = useState(false);
 
   // >>> Image
-  const { src, ...imgCommonProps } = mergedItems[current]?.data || {};
+  const { src, alt, ...imgCommonProps } = mergedItems[current]?.data || {};
   // >>> Visible
   const [isShowPreview, setShowPreview] = useControlledState(!!previewOpen, previewOpen);
   const triggerShowPreview = useEvent((next: boolean) => {
@@ -135,6 +135,7 @@ const Group: React.FC<PreviewGroupProps> = ({
         mousePosition={mousePosition}
         imgCommonProps={imgCommonProps}
         src={src}
+        alt={alt}
         fallback={fallback}
         icons={icons}
         current={current}

@@ -68,6 +68,77 @@ describe('PreviewGroup', () => {
     expect(document.querySelector('.rc-image-preview-img')).toHaveAttribute('src', 'src3');
   });
 
+  it('preserves the active item alt text in the preview', () => {
+    const imageRender = jest.fn(node => node);
+    render(
+      <Image.PreviewGroup
+        items={[
+          { src: 'src1', alt: 'First image' },
+          { src: 'src2', alt: 'Second image' },
+          { src: 'src3', alt: '' },
+        ]}
+        preview={{ open: true, imageRender }}
+      />,
+    );
+
+    const preview = document.querySelector('.rc-image-preview');
+    const image = preview.querySelector('img');
+    expect(image).toHaveAttribute('alt', 'First image');
+    expect(preview).toHaveAttribute('aria-label', 'First image');
+    expect(imageRender).toHaveBeenLastCalledWith(
+      expect.anything(),
+      expect.objectContaining({ image: expect.objectContaining({ alt: 'First image' }) }),
+    );
+
+    fireEvent.click(preview.querySelector('.rc-image-preview-switch-next'));
+    expect(image).toHaveAttribute('alt', 'Second image');
+    expect(preview).toHaveAttribute('aria-label', 'Second image');
+    expect(imageRender).toHaveBeenLastCalledWith(
+      expect.anything(),
+      expect.objectContaining({ image: expect.objectContaining({ alt: 'Second image' }) }),
+    );
+
+    fireEvent.click(preview.querySelector('.rc-image-preview-switch-next'));
+    expect(image).toHaveAttribute('alt', '');
+    expect(preview).toHaveAttribute('aria-label', '');
+  });
+
+  it('preserves registered image alt text in the preview', () => {
+    const { container } = render(
+      <Image.PreviewGroup>
+        <Image src="src1" alt="Registered image" />
+      </Image.PreviewGroup>,
+    );
+
+    fireEvent.click(container.querySelector('.rc-image'));
+    expect(document.querySelector('.rc-image-preview-img')).toHaveAttribute(
+      'alt',
+      'Registered image',
+    );
+    expect(document.querySelector('.rc-image-preview')).toHaveAttribute(
+      'aria-label',
+      'Registered image',
+    );
+  });
+
+  it('keeps an explicit group preview alt override', () => {
+    render(
+      <Image.PreviewGroup
+        items={[{ src: 'src1', alt: 'Item image' }]}
+        preview={{ open: true, alt: 'Custom preview' }}
+      />,
+    );
+
+    expect(document.querySelector('.rc-image-preview-img')).toHaveAttribute(
+      'alt',
+      'Custom preview',
+    );
+    expect(document.querySelector('.rc-image-preview')).toHaveAttribute(
+      'aria-label',
+      'Custom preview',
+    );
+  });
+
   it('Mount and UnMount', () => {
     const { container, unmount } = render(
       <Image.PreviewGroup>
