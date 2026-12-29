@@ -91,6 +91,36 @@ describe('Touch Events', () => {
     expect(previewImgDom.style.transitionDuration).toBe('');
   });
 
+  it.each([
+    { when: 'at the start', start: 0, move: 10 },
+    { when: 'during the gesture', start: 10, move: 0 },
+  ])('continues zooming when touches coincide $when', ({ start, move }) => {
+    const { container } = render(<Image src="test.png" />);
+    fireEvent.click(container.querySelector('.rc-image'));
+    const img = document.querySelector('.rc-image-preview-img');
+    const touches = (offset: number) => [
+      { clientX: 50 - offset, clientY: 50 },
+      { clientX: 50 + offset, clientY: 50 },
+    ];
+
+    fireEvent.touchStart(img, { touches: touches(start) });
+    fireEvent.touchMove(img, { touches: touches(move) });
+    act(() => {
+      jest.runAllTimers();
+    });
+    expect(img).toHaveStyle({
+      transform: 'translate3d(0px, 0px, 0) scale3d(1, 1, 1) rotate(0deg)',
+    });
+
+    fireEvent.touchMove(img, { touches: touches(20) });
+    act(() => {
+      jest.runAllTimers();
+    });
+    expect(img).toHaveStyle({
+      transform: 'translate3d(-50px, -50px, 0) scale3d(2, 2, 1) rotate(0deg)',
+    });
+  });
+
   it('Calculation of the center point during image scaling', () => {
     const imgEleMock = spyElementPrototypes(HTMLImageElement, {
       width: { get: () => 375 },
