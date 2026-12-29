@@ -108,10 +108,16 @@ export default function useTouchEvent(
         x: touches[1].clientX,
         y: touches[1].clientY,
       };
-      const [centerX, centerY] = getCenter(point1, point2, newPoint1, newPoint2);
-      const ratio = getDistance(newPoint1, newPoint2) / getDistance(point1, point2);
+      // Keep the last usable distance while the touch points overlap.
+      const distance = getDistance(newPoint1, newPoint2);
+      if (distance === 0) return;
 
-      dispatchZoomChange(ratio, 'touchZoom', centerX, centerY, true);
+      const previousDistance = getDistance(point1, point2);
+      if (previousDistance > 0) {
+        const [centerX, centerY] = getCenter(point1, point2, newPoint1, newPoint2);
+        dispatchZoomChange(distance / previousDistance, 'touchZoom', centerX, centerY, true);
+      }
+
       updateTouchPointInfo({
         point1: newPoint1,
         point2: newPoint2,
