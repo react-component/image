@@ -197,6 +197,73 @@ describe('preview.viewTransition', () => {
     expect(document.querySelector('[role="dialog"]')).toBeNull();
   });
 
+  it('keeps the fixed preview visible outside a scrolling portal container', async () => {
+    const { container: host } = render(<div style={{ overflow: 'auto' }} />);
+    const scroller = host.firstElementChild as HTMLElement;
+    scroller.getBoundingClientRect = () => new DOMRect(0, 300, 200, 100);
+    Object.defineProperties(scroller, {
+      clientWidth: { value: 200 },
+      clientHeight: { value: 100 },
+    });
+    const { container } = render(
+      <Image
+        src="a.jpg"
+        styles={{ popup: { root: { position: 'fixed' } } }}
+        preview={{ viewTransition: true, getContainer: scroller }}
+      />,
+    );
+    fireEvent.click(container.querySelector('img'));
+    await act(async () => {
+      await update();
+      finish();
+    });
+    expect(skip).not.toHaveBeenCalled();
+    fireEvent.click(scroller.querySelector('.rc-image-preview-mask'));
+    expect(start).toHaveBeenCalledTimes(2);
+    await act(async () => {
+      await update();
+      finish();
+    });
+    expect(skip).not.toHaveBeenCalled();
+  });
+
+  it('ignores overflow on a display: contents wrapper', () => {
+    const { container } = render(
+      <div style={{ display: 'contents', overflow: 'hidden' }}>
+        <Image src="a.jpg" preview={{ viewTransition: true }} />
+      </div>,
+    );
+    fireEvent.click(container.querySelector('img'));
+    expect(start).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    { scaleX: 2, scaleY: 1, left: 150, top: 20, visible: true },
+    { scaleX: 1, scaleY: 2, left: 20, top: 150, visible: true },
+    { scaleX: 0.5, scaleY: 0.5, left: 60, top: 20, visible: false },
+  ])(
+    'checks thumbnail clipping at scale($scaleX, $scaleY)',
+    ({ scaleX, scaleY, left, top, visible }) => {
+      const { container } = render(
+        <div style={{ overflow: 'hidden', transform: `scale(${scaleX}, ${scaleY})` }}>
+          <Image src="a.jpg" preview={{ viewTransition: true }} />
+        </div>,
+      );
+      const wrapper = container.firstElementChild;
+      wrapper.getBoundingClientRect = () => new DOMRect(0, 0, 100 * scaleX, 100 * scaleY);
+      Object.defineProperties(wrapper, {
+        offsetWidth: { value: 100 },
+        offsetHeight: { value: 100 },
+        clientWidth: { value: 100 },
+        clientHeight: { value: 100 },
+      });
+      const thumb = container.querySelector('img');
+      thumb.getBoundingClientRect = () => new DOMRect(left, top, 20, 20);
+      fireEvent.click(thumb);
+      expect(start).toHaveBeenCalledTimes(visible ? 1 : 0);
+    },
+  );
+
   it('ignores stale updates on reversal and cleans up on unmount', async () => {
     const image = (open: boolean) => <Image src="a.jpg" preview={{ open, viewTransition: true }} />;
     const { rerender, unmount } = render(image(false));

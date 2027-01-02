@@ -14,26 +14,35 @@ function isVisible(img: HTMLImageElement) {
 
   let { top, left, bottom, right } = img.getBoundingClientRect();
   // Intersect the image with each scrollport before checking the viewport.
-  for (
-    let parent = img.parentElement;
-    parent && parent !== document.body;
-    parent = parent.parentElement
-  ) {
-    const { overflow, overflowX, overflowY } = getComputedStyle(parent);
+  let ancestor = img.parentElement;
+  while (ancestor && ancestor !== document.body) {
+    const parent = ancestor;
+    const { display, position, overflow, overflowX, overflowY } = getComputedStyle(parent);
+    ancestor = parent.parentElement;
+    if (display === 'contents') continue;
+
+    // Fixed elements escape scrollports between them and their containing block.
+    if (position === 'fixed') {
+      ancestor = parent.offsetParent as HTMLElement | null;
+    }
+
     const clipX = (overflowX || overflow || 'visible') !== 'visible';
     const clipY = (overflowY || overflow || 'visible') !== 'visible';
     if (!clipX && !clipY) continue;
 
     const rect = parent.getBoundingClientRect();
+    // Client dimensions and borders are in layout pixels, while rect is in viewport pixels.
     if (clipX) {
-      const x = rect.left + parent.clientLeft;
+      const scaleX = parent.offsetWidth ? rect.width / parent.offsetWidth : 1;
+      const x = rect.left + parent.clientLeft * scaleX;
       left = Math.max(left, x);
-      right = Math.min(right, x + parent.clientWidth);
+      right = Math.min(right, x + parent.clientWidth * scaleX);
     }
     if (clipY) {
-      const y = rect.top + parent.clientTop;
+      const scaleY = parent.offsetHeight ? rect.height / parent.offsetHeight : 1;
+      const y = rect.top + parent.clientTop * scaleY;
       top = Math.max(top, y);
-      bottom = Math.min(bottom, y + parent.clientHeight);
+      bottom = Math.min(bottom, y + parent.clientHeight * scaleY);
     }
   }
   return (
