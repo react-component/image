@@ -19,6 +19,7 @@ export type ImageElementProps = Pick<
 export type PreviewImageElementProps = {
   data: ImageElementProps;
   canPreview: boolean;
+  thumbnailRef?: React.RefObject<HTMLImageElement>;
 };
 
 export type InternalItem = PreviewImageElementProps & {

@@ -54,9 +54,9 @@ export default function usePreviewItems(
 
     // use registered images secondly
     return Object.keys(images).reduce((total: Items, id) => {
-      const { canPreview, data } = images[id];
+      const { canPreview, data, thumbnailRef } = images[id];
       if (canPreview) {
-        total.push({ data, id });
+        total.push({ data, id, thumbnailRef });
       }
       return total;
     }, []);
