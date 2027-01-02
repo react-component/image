@@ -11,14 +11,34 @@ function isVisible(img: HTMLImageElement) {
   ) {
     return false;
   }
-  const { width, height, top, left, bottom, right } = img.getBoundingClientRect();
+
+  let { top, left, bottom, right } = img.getBoundingClientRect();
+  // Intersect the image with each scrollport before checking the viewport.
+  for (
+    let parent = img.parentElement;
+    parent && parent !== document.body;
+    parent = parent.parentElement
+  ) {
+    const { overflow, overflowX, overflowY } = getComputedStyle(parent);
+    const clipX = (overflowX || overflow || 'visible') !== 'visible';
+    const clipY = (overflowY || overflow || 'visible') !== 'visible';
+    if (!clipX && !clipY) continue;
+
+    const rect = parent.getBoundingClientRect();
+    if (clipX) {
+      const x = rect.left + parent.clientLeft;
+      left = Math.max(left, x);
+      right = Math.min(right, x + parent.clientWidth);
+    }
+    if (clipY) {
+      const y = rect.top + parent.clientTop;
+      top = Math.max(top, y);
+      bottom = Math.min(bottom, y + parent.clientHeight);
+    }
+  }
   return (
-    width > 0 &&
-    height > 0 &&
-    bottom > 0 &&
-    right > 0 &&
-    top < window.innerHeight &&
-    left < window.innerWidth
+    Math.max(top, 0) < Math.min(bottom, window.innerHeight) &&
+    Math.max(left, 0) < Math.min(right, window.innerWidth)
   );
 }
 
@@ -46,10 +66,16 @@ export default function useViewTransition(
     thumbnailRef ? { open: requestedOpen, transitioning: false } : null,
   );
   const pending = useRef<ViewTransition>(null);
-  const notify = useEvent(afterOpenChange);
-  const deferred = useRef<() => void>(null);
+  const deferred = useRef<boolean | null>(null);
+  const flushDeferred = useEvent(() => {
+    const visible = deferred.current;
+    deferred.current = null;
+    if (visible !== null && visible === requestedOpen) afterOpenChange?.(visible);
+  });
 
   useLayoutEffect(() => {
+    // A new image can interrupt the animation without reversing visibility.
+    flushDeferred();
     const display = getDisplay();
     if (!thumbnailRef) {
       if (display) setDisplay(null);
@@ -64,7 +90,8 @@ export default function useViewTransition(
     if (
       !display ||
       !document.startViewTransition ||
-      document.activeViewTransition ||
+      // Only null guarantees that starting a transition won't cancel another one.
+      document.activeViewTransition !== null ||
       window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ||
       !isVisible(thumb) ||
       (!requestedOpen && !isVisible(imgRef.current))
@@ -135,25 +162,34 @@ export default function useViewTransition(
       if (pending.current === transition) {
         restore();
         pending.current = null;
-        deferred.current?.();
-        deferred.current = null;
+        flushDeferred();
       }
     };
     transition.finished.then(finish, finish);
     return () => {
       if (pending.current === transition) {
-        deferred.current = null;
+        pending.current = null;
         transition.skipTransition();
-        finish();
+        restore();
       }
     };
-  }, [requestedOpen, thumbnailRef, prefix, src, imgRef, wrapperRef, getDisplay, setDisplay]);
+  }, [
+    requestedOpen,
+    thumbnailRef,
+    prefix,
+    src,
+    imgRef,
+    wrapperRef,
+    getDisplay,
+    setDisplay,
+    flushDeferred,
+  ]);
 
   const onAfterChange = (visible: boolean) => {
     if (pending.current) {
-      deferred.current = () => notify(visible);
+      deferred.current = visible;
     } else {
-      notify(visible);
+      afterOpenChange?.(visible);
     }
   };
 

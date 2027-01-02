@@ -4,6 +4,7 @@ import Image from '../src';
 
 describe('preview.viewTransition', () => {
   const original = document.startViewTransition;
+  const activeTransition = Object.getOwnPropertyDescriptor(document, 'activeViewTransition');
   const matchMedia = window.matchMedia;
   const name = (node: HTMLElement) => node.style.viewTransitionName;
   const named = () => Array.from(document.images).filter(node => name(node));
@@ -33,11 +34,17 @@ describe('preview.viewTransition', () => {
       return { ready: Promise.resolve(), finished, skipTransition: skip };
     });
     document.startViewTransition = start;
+    Object.defineProperty(document, 'activeViewTransition', { value: null, configurable: true });
   });
 
   afterEach(() => {
     jest.restoreAllMocks();
     document.startViewTransition = original;
+    if (activeTransition) {
+      Object.defineProperty(document, 'activeViewTransition', activeTransition);
+    } else {
+      Reflect.deleteProperty(document, 'activeViewTransition');
+    }
     window.matchMedia = matchMedia;
   });
 
@@ -113,6 +120,81 @@ describe('preview.viewTransition', () => {
     expect(named()).toEqual([second]);
     await act(async () => finish());
     expect(named()).toEqual([]);
+  });
+
+  it.each([true, false])('notifies once when switching images during open=%s', async open => {
+    const afterOpenChange = jest.fn();
+    const group = (visible: boolean, current: number) => (
+      <Image.PreviewGroup
+        preview={{ viewTransition: true, open: visible, current, afterOpenChange }}
+      >
+        <Image src="a.jpg" />
+        <Image src="b.jpg" />
+      </Image.PreviewGroup>
+    );
+    const { rerender } = render(group(!open, 0));
+    afterOpenChange.mockClear();
+    rerender(group(open, 0));
+    expect(start).toHaveBeenCalledTimes(1);
+    await act(async () => {
+      await update();
+    });
+    expect(afterOpenChange).not.toHaveBeenCalled();
+    rerender(group(open, 1));
+    await act(async () => finish());
+    expect(afterOpenChange.mock.calls).toEqual([[open]]);
+    expect(named()).toEqual([]);
+  });
+
+  it('discards a deferred notification when open is reversed', async () => {
+    const afterOpenChange = jest.fn();
+    const image = (open: boolean) => (
+      <Image src="a.jpg" preview={{ open, viewTransition: true, afterOpenChange }} />
+    );
+    const { rerender } = render(image(false));
+    rerender(image(true));
+    await act(async () => {
+      await update();
+    });
+    rerender(image(false));
+    await act(async () => {
+      await update();
+      finish();
+    });
+    expect(afterOpenChange.mock.calls).toEqual([[false]]);
+  });
+
+  it('falls back on close when the current thumbnail is clipped by a scroll container', async () => {
+    const { container } = render(
+      <div style={{ overflow: 'auto' }}>
+        <Image.PreviewGroup preview={{ viewTransition: true }}>
+          <Image src="a.jpg" />
+          <Image src="b.jpg" />
+        </Image.PreviewGroup>
+      </div>,
+    );
+    const scroller = container.firstElementChild;
+    const [first, second] = Array.from(container.querySelectorAll('img'));
+    const rect = first.getBoundingClientRect();
+    jest.spyOn(scroller, 'getBoundingClientRect').mockReturnValue(rect);
+    Object.defineProperties(scroller, {
+      clientWidth: { value: rect.width },
+      clientHeight: { value: rect.height },
+    });
+    // The first image is partially visible. The second is inside the viewport but fully clipped.
+    first.getBoundingClientRect = () => ({ ...rect, top: 50, bottom: 150 });
+    second.getBoundingClientRect = () => ({ ...rect, top: 200, bottom: 300 });
+    fireEvent.click(first);
+    expect(start).toHaveBeenCalledTimes(1);
+    await act(async () => {
+      await update();
+      finish();
+    });
+    expect(skip).not.toHaveBeenCalled();
+    fireEvent.keyDown(window, { keyCode: 39 });
+    fireEvent.click(document.querySelector('.rc-image-preview-mask'));
+    expect(start).toHaveBeenCalledTimes(1);
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
   });
 
   it('ignores stale updates on reversal and cleans up on unmount', async () => {
@@ -194,15 +276,19 @@ describe('preview.viewTransition', () => {
   it('does not interrupt an active document transition', () => {
     const other = { skipTransition: jest.fn() };
     Object.defineProperty(document, 'activeViewTransition', { value: other, configurable: true });
-    try {
-      const { container } = render(<Image src="a.jpg" preview={{ viewTransition: true }} />);
-      fireEvent.click(container.querySelector('img'));
-      expect(start).not.toHaveBeenCalled();
-      expect(other.skipTransition).not.toHaveBeenCalled();
-      expect(document.querySelector('[role="dialog"]')).toBeTruthy();
-    } finally {
-      Reflect.deleteProperty(document, 'activeViewTransition');
-    }
+    const { container } = render(<Image src="a.jpg" preview={{ viewTransition: true }} />);
+    fireEvent.click(container.querySelector('img'));
+    expect(start).not.toHaveBeenCalled();
+    expect(other.skipTransition).not.toHaveBeenCalled();
+    expect(document.querySelector('[role="dialog"]')).toBeTruthy();
+  });
+
+  it('falls back when the browser cannot report an active transition', () => {
+    Reflect.deleteProperty(document, 'activeViewTransition');
+    const { container } = render(<Image src="a.jpg" preview={{ viewTransition: true }} />);
+    fireEvent.click(container.querySelector('img'));
+    expect(start).not.toHaveBeenCalled();
+    expect(document.querySelector('[role="dialog"]')).toBeTruthy();
   });
 
   it.each(['default', 'reduced motion', 'offscreen', 'imageRender', 'unavailable', 'throws'])(
