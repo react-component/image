@@ -1,4 +1,4 @@
-import { isReactRenderable, useComposeRef, useControlledState } from '@rc-component/util';
+import { composeRef, isReactRenderable, useControlledState } from '@rc-component/util';
 import { clsx } from 'clsx';
 import * as React from 'react';
 import { useContext, useMemo, useState } from 'react';
@@ -144,7 +144,9 @@ const ImageInternal: CompoundedComponent<ImageProps> = props => {
 
   const triggerPreviewOpen = (nextOpen: boolean) => {
     setShowPreview(nextOpen);
-    onPreviewOpenChange?.(nextOpen);
+    if (nextOpen !== isShowPreview) {
+      onPreviewOpenChange?.(nextOpen);
+    }
   };
 
   const onPreviewClose = () => {
@@ -185,7 +187,7 @@ const ImageInternal: CompoundedComponent<ImageProps> = props => {
   );
 
   const [imageId, thumbnailRef] = useRegisterImage(canPreview, registerData);
-  const imageRef = useComposeRef(thumbnailRef, getImgRef);
+  const imageRef = composeRef(thumbnailRef, getImgRef);
 
   // ========================== Preview ===========================
   const onPreview: React.MouseEventHandler<HTMLDivElement> = e => {

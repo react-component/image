@@ -8,7 +8,20 @@ jest.mock('@rc-component/motion', () =>
 );
 
 describe('preview.viewTransition fallback motion', () => {
-  it.each(['loading', 'broken', 'decode failed', 'decode timeout'])(
+  const originalObserver = window.IntersectionObserver;
+
+  beforeEach(() => {
+    window.IntersectionObserver = jest.fn().mockImplementation(callback => ({
+      observe: (target: Element) => callback([{ target, intersectionRatio: 1 }]),
+      disconnect: jest.fn(),
+    }));
+  });
+
+  afterEach(() => {
+    window.IntersectionObserver = originalObserver;
+  });
+
+  it.each(['loading', 'broken', 'decode failed', 'decode timeout', 'auto-sized'])(
     'keeps the fade when preview.src is %s',
     async reason => {
       const start = jest.fn(() => ({
@@ -17,10 +30,18 @@ describe('preview.viewTransition fallback motion', () => {
         skipTransition: jest.fn(),
       }));
       const afterOpenChange = jest.fn();
+      const autoSized = reason === 'auto-sized';
       const { container } = render(
         <Image
           src="thumb.jpg"
-          preview={{ src: 'full.jpg', viewTransition: true, afterOpenChange }}
+          loading="lazy"
+          srcSet={autoSized ? 'sm.jpg 150w, xl.jpg 700w' : undefined}
+          sizes={autoSized ? 'auto, 80vw' : undefined}
+          preview={{
+            src: autoSized ? undefined : 'full.jpg',
+            viewTransition: true,
+            afterOpenChange,
+          }}
         />,
       );
       const thumb = container.querySelector('img');

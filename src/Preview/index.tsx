@@ -217,7 +217,7 @@ const Preview: React.FC<PreviewProps> = props => {
   const wrapperRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLElement>(null);
 
-  const { open, transitioning, onAfterChange } = useViewTransition(
+  const { open, useNativeMotion, onAfterChange } = useViewTransition(
     requestedOpen,
     viewTransition && !imageRender ? thumbnailRef : null,
     imgRef,
@@ -414,7 +414,7 @@ const Preview: React.FC<PreviewProps> = props => {
   }, [open]);
 
   // The native transition needs the portal in the same commit as the visibility change.
-  const portalOpen = open && (portalRender || transitioning);
+  const portalOpen = open && (portalRender || useNativeMotion);
 
   const onEsc: PortalProps['onEsc'] = ({ top }) => {
     if (top) {
@@ -448,7 +448,7 @@ const Preview: React.FC<PreviewProps> = props => {
       onEsc={onEsc}
     >
       <CSSMotion
-        motionName={transitioning ? undefined : motionName}
+        motionName={useNativeMotion ? undefined : motionName}
         visible={portalOpen}
         motionAppear
         motionEnter
