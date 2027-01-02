@@ -264,6 +264,55 @@ describe('preview.viewTransition', () => {
     },
   );
 
+  it.each([
+    { scale: '-2 1', left: 100, top: 150, visible: true },
+    { scale: '-2 1', left: 250, top: 150, visible: false },
+    { scale: '1 -2', left: 150, top: 100, visible: true },
+    { scale: '1 -2', left: 150, top: 250, visible: false },
+    { scale: '-2', left: 100, top: 100, visible: true },
+    { scale: '2 1', outerFlip: true, left: 100, top: 150, visible: true },
+    { scale: '-2 1', outerFlip: true, left: 250, top: 150, visible: true },
+  ])(
+    'checks mirrored clipping at scale $scale with a thumbnail at ($left, $top), visible=$visible',
+    ({ scale, outerFlip, left, top, visible }) => {
+      const { container } = render(
+        <div style={{ overflow: 'hidden', scale }}>
+          <Image src="a.jpg" preview={{ viewTransition: true }} />
+        </div>,
+      );
+      const wrapper = container.firstElementChild;
+      // Only the left and top edges have borders. Mirroring moves them to the opposite edges.
+      const [x, y = x] = scale.split(' ').map(Number);
+      wrapper.getBoundingClientRect = () => new DOMRect(0, 0, 200 * Math.abs(x), 200 * Math.abs(y));
+      Object.defineProperties(wrapper, {
+        offsetWidth: { value: 200 },
+        offsetHeight: { value: 200 },
+        clientLeft: { value: 100 },
+        clientTop: { value: 100 },
+        clientWidth: { value: 100 },
+        clientHeight: { value: 100 },
+      });
+      const thumb = container.querySelector('img');
+      thumb.getBoundingClientRect = () => new DOMRect(left, top, 20, 20);
+
+      if (outerFlip) container.style.transform = 'scaleX(-1)';
+      // JSDOM does not implement DOMMatrixReadOnly.
+      const mockMatrix = outerFlip && !window.DOMMatrixReadOnly;
+      if (mockMatrix) {
+        Object.defineProperty(window, 'DOMMatrixReadOnly', {
+          configurable: true,
+          value: jest.fn().mockImplementation(() => ({ a: -1, d: 1 })),
+        });
+      }
+      try {
+        fireEvent.click(thumb);
+      } finally {
+        if (mockMatrix) Reflect.deleteProperty(window, 'DOMMatrixReadOnly');
+      }
+      expect(start).toHaveBeenCalledTimes(visible ? 1 : 0);
+    },
+  );
+
   it('ignores stale updates on reversal and cleans up on unmount', async () => {
     const image = (open: boolean) => <Image src="a.jpg" preview={{ open, viewTransition: true }} />;
     const { rerender, unmount } = render(image(false));

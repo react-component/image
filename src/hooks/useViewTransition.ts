@@ -13,17 +13,36 @@ function isVisible(img: HTMLImageElement) {
   }
 
   let { top, left, bottom, right } = img.getBoundingClientRect();
-  // Intersect the image with each scrollport before checking the viewport.
+  const ancestors: [HTMLElement, CSSStyleDeclaration][] = [];
   let ancestor = img.parentElement;
   while (ancestor && ancestor !== document.body) {
     const parent = ancestor;
-    const { display, position, overflow, overflowX, overflowY } = getComputedStyle(parent);
+    const style = getComputedStyle(parent);
     ancestor = parent.parentElement;
-    if (display === 'contents') continue;
+    if (style.display === 'contents') continue;
 
+    ancestors.push([parent, style]);
     // Fixed elements escape scrollports between them and their containing block.
-    if (position === 'fixed') {
+    if (style.position === 'fixed') {
       ancestor = parent.offsetParent as HTMLElement | null;
+    }
+  }
+
+  // Rects lose the sign of a scale. Track axis flips from the outside in so that
+  // a mirrored ancestor also reverses the border and scrollbar insets of its descendants.
+  let flipX = false;
+  let flipY = false;
+  for (const [parent, style] of ancestors.reverse()) {
+    const { transform, scale, overflow, overflowX, overflowY } = style;
+    if (transform && transform !== 'none' && window.DOMMatrixReadOnly) {
+      const matrix = new DOMMatrixReadOnly(transform);
+      if (matrix.a < 0) flipX = !flipX;
+      if (matrix.d < 0) flipY = !flipY;
+    }
+    if (scale && scale !== 'none') {
+      const [sx, sy = sx] = scale.split(' ').map(Number);
+      if (sx < 0) flipX = !flipX;
+      if (sy < 0) flipY = !flipY;
     }
 
     const clipX = (overflowX || overflow || 'visible') !== 'visible';
@@ -34,13 +53,17 @@ function isVisible(img: HTMLImageElement) {
     // Client dimensions and borders are in layout pixels, while rect is in viewport pixels.
     if (clipX) {
       const scaleX = parent.offsetWidth ? rect.width / parent.offsetWidth : 1;
-      const x = rect.left + parent.clientLeft * scaleX;
+      const x = flipX
+        ? rect.right - (parent.clientLeft + parent.clientWidth) * scaleX
+        : rect.left + parent.clientLeft * scaleX;
       left = Math.max(left, x);
       right = Math.min(right, x + parent.clientWidth * scaleX);
     }
     if (clipY) {
       const scaleY = parent.offsetHeight ? rect.height / parent.offsetHeight : 1;
-      const y = rect.top + parent.clientTop * scaleY;
+      const y = flipY
+        ? rect.bottom - (parent.clientTop + parent.clientHeight) * scaleY
+        : rect.top + parent.clientTop * scaleY;
       top = Math.max(top, y);
       bottom = Math.min(bottom, y + parent.clientHeight * scaleY);
     }
