@@ -15,7 +15,7 @@ function isVisible(img: HTMLImageElement) {
   let { top, left, bottom, right } = img.getBoundingClientRect();
   const ancestors: [HTMLElement, CSSStyleDeclaration][] = [];
   let ancestor = img.parentElement;
-  while (ancestor && ancestor !== document.body) {
+  while (ancestor) {
     const parent = ancestor;
     const style = getComputedStyle(parent);
     ancestor = parent.parentElement;
@@ -44,6 +44,9 @@ function isVisible(img: HTMLImageElement) {
       if (sx < 0) flipX = !flipX;
       if (sy < 0) flipY = !flipY;
     }
+
+    // Root transforms affect descendants, but the viewport handles root clipping.
+    if (parent === document.body || parent === document.documentElement) continue;
 
     const clipX = (overflowX || overflow || 'visible') !== 'visible';
     const clipY = (overflowY || overflow || 'visible') !== 'visible';
@@ -132,78 +135,112 @@ export default function useViewTransition(
       return;
     }
 
-    const name = `${prefix}-${requestedOpen ? 'expand' : 'collapse'}`;
-    // Exclude the rest of the page. The overlay fades independently of the moving image.
-    const restoreRoot = setName(document.documentElement, 'none');
-    const mark = (preview: boolean) => {
-      // Keep the thumbnail and its cover in place behind the closing preview.
-      const restoreThumbnail =
-        preview && !requestedOpen && setName(thumb.parentElement, `${prefix}-thumbnail`);
-      const restoreOverlay = preview && setName(wrapperRef.current, `${name}-overlay`);
-      const restoreImage = setName(preview ? imgRef.current : thumb, name);
-      return () => {
-        restoreImage();
-        if (restoreThumbnail) restoreThumbnail();
-        if (restoreOverlay) restoreOverlay();
+    const start = () => {
+      const name = `${prefix}-${requestedOpen ? 'expand' : 'collapse'}`;
+      // Exclude the rest of the page. The overlay fades independently of the moving image.
+      const restoreRoot = setName(document.documentElement, 'none');
+      const mark = (preview: boolean) => {
+        // Keep the thumbnail and its cover in place behind the closing preview.
+        const restoreThumbnail =
+          preview && !requestedOpen && setName(thumb.parentElement, `${prefix}-thumbnail`);
+        const restoreOverlay = preview && setName(wrapperRef.current, `${name}-overlay`);
+        const restoreImage = setName(preview ? imgRef.current : thumb, name);
+        return () => {
+          restoreImage();
+          if (restoreThumbnail) restoreThumbnail();
+          if (restoreOverlay) restoreOverlay();
+        };
       };
-    };
-    let unmark = mark(!requestedOpen);
-    const restore = () => {
-      unmark();
-      restoreRoot();
-    };
-
-    let transition: ViewTransition;
-    let committed = false;
-    try {
-      transition = document.startViewTransition(async () => {
-        if (pending.current !== transition) return;
+      let unmark = mark(!requestedOpen);
+      const restore = () => {
         unmark();
-        flushSync(() => setDisplay({ open: requestedOpen, transitioning: true }));
-        committed = true;
-        const image = imgRef.current;
-        if (requestedOpen && image && !image.complete) {
-          // A different preview source may need decoding. Bound the time rendering is paused.
-          await Promise.race([
-            image.decode().catch(() => undefined),
-            new Promise(resolve => setTimeout(resolve, 150)),
-          ]);
-        }
-        if (pending.current !== transition) return;
-        if (!isVisible(thumb) || (requestedOpen && !isVisible(image))) {
-          transition.skipTransition();
-        } else {
-          unmark = mark(requestedOpen);
+        restoreRoot();
+      };
+
+      let transition: ViewTransition;
+      let committed = false;
+      try {
+        transition = document.startViewTransition(() => {
+          if (pending.current !== transition) return;
+          unmark();
+          flushSync(() => setDisplay({ open: requestedOpen, transitioning: true }));
+          committed = true;
+          if (pending.current !== transition) return;
+          if (!isVisible(thumb) || (requestedOpen && !isVisible(imgRef.current))) {
+            transition.skipTransition();
+          } else {
+            unmark = mark(requestedOpen);
+          }
+        });
+      } catch {
+        restore();
+        fallback();
+        return;
+      }
+      pending.current = transition;
+      transition.ready.catch(() => {
+        // A skipped transition can still invoke its update callback later.
+        if (pending.current === transition && !committed) {
+          pending.current = null;
+          restore();
+          fallback();
         }
       });
-    } catch {
-      restore();
+      const finish = () => {
+        if (pending.current === transition) {
+          restore();
+          pending.current = null;
+          flushDeferred();
+        }
+      };
+      transition.finished.then(finish, finish);
+      return () => {
+        if (pending.current === transition) {
+          pending.current = null;
+          transition.skipTransition();
+          restore();
+        }
+      };
+    };
+
+    if (!requestedOpen || !src || thumb.getAttribute('src') === src) return start();
+
+    // Check a separate preview source before mounting the portal without CSSMotion.
+    const image = new Image();
+    image.crossOrigin = thumb.crossOrigin;
+    image.referrerPolicy = thumb.referrerPolicy;
+    if (thumb.sizes) image.sizes = thumb.sizes;
+    if (thumb.srcset) image.srcset = thumb.srcset;
+    image.src = src;
+    if (!image.complete || !image.naturalWidth) {
       fallback();
       return;
     }
-    pending.current = transition;
-    transition.ready.catch(() => {
-      // A skipped transition can still invoke its update callback later.
-      if (pending.current === transition && !committed) {
-        pending.current = null;
-        restore();
+    if (!image.decode) return start();
+
+    let cancelled = false;
+    let cleanup: VoidFunction;
+    const timer = window.setTimeout(() => {
+      cancelled = true;
+      fallback();
+    }, 150);
+    const onDecoded = (ready: boolean) => {
+      if (cancelled) return;
+      clearTimeout(timer);
+      if (!ready || document.activeViewTransition !== null || !isVisible(thumb)) {
         fallback();
-      }
-    });
-    const finish = () => {
-      if (pending.current === transition) {
-        restore();
-        pending.current = null;
-        flushDeferred();
+      } else {
+        cleanup = start();
       }
     };
-    transition.finished.then(finish, finish);
+    image.decode().then(
+      () => onDecoded(true),
+      () => onDecoded(false),
+    );
     return () => {
-      if (pending.current === transition) {
-        pending.current = null;
-        transition.skipTransition();
-        restore();
-      }
+      cancelled = true;
+      clearTimeout(timer);
+      cleanup?.();
     };
   }, [
     requestedOpen,

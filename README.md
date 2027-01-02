@@ -102,7 +102,7 @@ Native image attributes are also supported.
 | open | Controlled preview open state | boolean | - |
 | scaleStep | Scale step | number | 0.5 |
 | src | Custom preview image source | string | - |
-| viewTransition | Use a native view transition between a visible thumbnail and the preview. Also available on Image.PreviewGroup | boolean | false |
+| viewTransition | Animate between a visible thumbnail and the preview. Also available on `Image.PreviewGroup`. Requires both `document.startViewTransition` and `document.activeViewTransition`. If either API is missing or the preview image is not ready, the default animation plays instead. | boolean | false |
 | wheel | Enable mouse wheel zoom | boolean | true |
 | onOpenChange | Callback when preview open state changes | `(open: boolean) => void` | - |
 | onTransform | Callback when transform changes | `(info: { transform: TransformType; action: TransformAction }) => void` | - |

@@ -270,10 +270,12 @@ describe('preview.viewTransition', () => {
     { scale: '1 -2', left: 150, top: 100, visible: true },
     { scale: '1 -2', left: 150, top: 250, visible: false },
     { scale: '-2', left: 100, top: 100, visible: true },
-    { scale: '2 1', outerFlip: true, left: 100, top: 150, visible: true },
-    { scale: '-2 1', outerFlip: true, left: 250, top: 150, visible: true },
+    { scale: '2 1', outerFlip: 'container', left: 100, top: 150, visible: true },
+    { scale: '-2 1', outerFlip: 'container', left: 250, top: 150, visible: true },
+    { scale: '-2 1', outerFlip: 'body', left: 250, top: 150, visible: true },
+    { scale: '-2 1', outerFlip: 'html', left: 100, top: 150, visible: false },
   ])(
-    'checks mirrored clipping at scale $scale with a thumbnail at ($left, $top), visible=$visible',
+    'checks mirrored clipping at scale $scale and ($left, $top) with outer flip on $outerFlip',
     ({ scale, outerFlip, left, top, visible }) => {
       const { container } = render(
         <div style={{ overflow: 'hidden', scale }}>
@@ -295,7 +297,9 @@ describe('preview.viewTransition', () => {
       const thumb = container.querySelector('img');
       thumb.getBoundingClientRect = () => new DOMRect(left, top, 20, 20);
 
-      if (outerFlip) container.style.transform = 'scaleX(-1)';
+      const outer = { container, body: document.body, html: document.documentElement }[outerFlip];
+      const originalTransform = outer?.style.transform;
+      if (outer) outer.style.transform = 'scaleX(-1)';
       // JSDOM does not implement DOMMatrixReadOnly.
       const mockMatrix = outerFlip && !window.DOMMatrixReadOnly;
       if (mockMatrix) {
@@ -307,6 +311,7 @@ describe('preview.viewTransition', () => {
       try {
         fireEvent.click(thumb);
       } finally {
+        if (outer) outer.style.transform = originalTransform;
         if (mockMatrix) Reflect.deleteProperty(window, 'DOMMatrixReadOnly');
       }
       expect(start).toHaveBeenCalledTimes(visible ? 1 : 0);
@@ -357,36 +362,26 @@ describe('preview.viewTransition', () => {
     expect(name(document.documentElement)).toBeFalsy();
   });
 
-  it('keeps the preview open if the image cannot be decoded', async () => {
-    const { container } = render(
-      <Image src="a.jpg" preview={{ viewTransition: true, src: 'b.jpg' }} />,
+  it('ignores a decoded preview source after a controlled close', async () => {
+    const full = document.createElement('img');
+    let finishDecode: () => void;
+    full.decode = jest.fn(
+      () =>
+        new Promise<void>(resolve => {
+          finishDecode = resolve;
+        }),
     );
-    fireEvent.click(container.querySelector('img'));
-    const thumb = container.querySelector('img');
-    jest.spyOn(HTMLImageElement.prototype, 'complete', 'get').mockImplementation(function () {
-      return this === thumb;
-    });
-    const decode = jest.fn().mockRejectedValue(new Error('decode failed'));
-    const previous = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, 'decode');
-    Object.defineProperty(HTMLImageElement.prototype, 'decode', {
-      value: decode,
-      configurable: true,
-    });
-    try {
-      await act(async () => {
-        await update();
-      });
-    } finally {
-      if (previous) {
-        Object.defineProperty(HTMLImageElement.prototype, 'decode', previous);
-      } else {
-        Reflect.deleteProperty(HTMLImageElement.prototype, 'decode');
-      }
-    }
-    expect(decode).toHaveBeenCalled();
-    expect(skip).toHaveBeenCalled();
-    expect(document.querySelector('[role="dialog"]')).toBeTruthy();
-    expect(named()).toEqual([]);
+    jest.spyOn(window, 'Image').mockImplementation(() => full);
+    const image = (open: boolean) => (
+      <Image src="thumb.jpg" preview={{ src: 'full.jpg', viewTransition: true, open }} />
+    );
+    const { rerender } = render(image(false));
+    rerender(image(true));
+    expect(full.decode).toHaveBeenCalledTimes(1);
+    rerender(image(false));
+    await act(async () => finishDecode());
+    expect(start).not.toHaveBeenCalled();
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
   });
 
   it('does not interrupt an active document transition', () => {

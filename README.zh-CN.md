@@ -102,7 +102,7 @@ npm start
 | open | 受控预览打开状态 | boolean | - |
 | scaleStep | 缩放步长 | number | 0.5 |
 | src | 自定义预览图像源 | string | - |
-| viewTransition | 在可见缩略图与预览图之间启用原生视图过渡，Image.PreviewGroup 同样支持 | boolean | false |
+| viewTransition | 在可见缩略图与预览图之间启用原生视图过渡，`Image.PreviewGroup` 同样支持。浏览器需同时支持 `document.startViewTransition` 和 `document.activeViewTransition`。缺少任一 API 或预览图尚未就绪时，使用默认预览动画。 | boolean | false |
 | wheel | 启用鼠标滚轮缩放 | boolean | true |
 | onOpenChange | 预览打开状态变化时回调 | `(open: boolean) => void` | - |
 | onTransform | 变换变化时的回调 | `(info: { transform: TransformType; action: TransformAction }) => void` | - |
