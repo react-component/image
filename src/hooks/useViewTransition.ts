@@ -121,9 +121,10 @@ export default function useViewTransition(
   const pending = useRef<PreviewTransition>(null);
   const deferred = useRef<boolean | null>(null);
   const flushDeferred = useEvent(() => {
-    const visible = deferred.current;
+    // A reversal can be cancelled before the observer changes the displayed state.
+    if (deferred.current !== requestedOpen) return;
     deferred.current = null;
-    if (visible !== null && visible === requestedOpen) afterOpenChange?.(visible);
+    if (getDisplay()?.open === requestedOpen) afterOpenChange?.(requestedOpen);
   });
 
   useLayoutEffect(() => {
@@ -244,6 +245,7 @@ export default function useViewTransition(
     if (pending.current) {
       deferred.current = visible;
     } else {
+      deferred.current = null;
       afterOpenChange?.(visible);
     }
   };

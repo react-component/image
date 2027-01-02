@@ -172,6 +172,57 @@ describe('preview.viewTransition', () => {
     expect(named()).toEqual([]);
   });
 
+  it.each([true, false])(
+    'notifies open=%s once when a reversal is cancelled before intersection',
+    async open => {
+      const afterOpenChange = jest.fn();
+      const image = (visible: boolean) => (
+        <Image src="a.jpg" preview={{ open: visible, viewTransition: true, afterOpenChange }} />
+      );
+      const { rerender } = render(image(!open));
+      afterOpenChange.mockClear();
+      rerender(image(open));
+      report();
+      await act(async () => {
+        await update();
+      });
+      rerender(image(!open));
+      expect(afterOpenChange).not.toHaveBeenCalled();
+
+      // Cancel the reversal before the observer can start another transition.
+      rerender(image(open));
+      report();
+      await act(async () => finish());
+      expect(start).toHaveBeenCalledTimes(1);
+      expect(afterOpenChange.mock.calls).toEqual([[open]]);
+    },
+  );
+
+  it('does not replay a deferred open after a fallback close', async () => {
+    const afterOpenChange = jest.fn();
+    const image = (open: boolean) => (
+      <Image src="a.jpg" preview={{ open, viewTransition: true, afterOpenChange }} />
+    );
+    const { rerender } = render(image(false));
+    rerender(image(true));
+    report();
+    await act(async () => {
+      await update();
+    });
+    rerender(image(false));
+    report(0, 1);
+    expect(afterOpenChange.mock.calls).toEqual([[false]]);
+
+    rerender(image(true));
+    expect(afterOpenChange.mock.calls).toEqual([[false]]);
+    report();
+    await act(async () => {
+      await update();
+      finish();
+    });
+    expect(afterOpenChange.mock.calls).toEqual([[false], [true]]);
+  });
+
   it('discards a deferred notification when open is reversed', async () => {
     const afterOpenChange = jest.fn();
     const image = (open: boolean) => (
