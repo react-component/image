@@ -130,6 +130,7 @@ const Group: React.FC<PreviewGroupProps> = ({
       <Preview
         aria-hidden={!isShowPreview}
         open={isShowPreview}
+        thumbnailRef={mergedItems[current]?.thumbnailRef}
         prefixCls={previewPrefixCls}
         onClose={onPreviewClose}
         mousePosition={mousePosition}

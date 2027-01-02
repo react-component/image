@@ -9,6 +9,7 @@ import useImageTransform from '../hooks/useImageTransform';
 import useMouseEvent from '../hooks/useMouseEvent';
 import useStatus from '../hooks/useStatus';
 import useTouchEvent from '../hooks/useTouchEvent';
+import useViewTransition from '../hooks/useViewTransition';
 import type { ImgInfo } from '../Image';
 import { BASE_SCALE_RATIO } from '../previewConfig';
 import CloseBtn from './CloseBtn';
@@ -84,6 +85,10 @@ export interface InternalPreviewConfig {
 
   // Display
   motionName?: string;
+  /** Animate between a visible thumbnail and the preview using the View Transition API. */
+  viewTransition?: boolean;
+  /** Prefix for the document view transition names when supplying custom preview styles. */
+  viewTransitionName?: string;
   open?: boolean;
   getContainer?: PortalProps['getContainer'];
   zIndex?: number;
@@ -119,6 +124,8 @@ export interface PreviewProps extends InternalPreviewConfig {
 
   classNames?: Partial<Record<PreviewSemanticName, string>>;
   styles?: Partial<Record<PreviewSemanticName, React.CSSProperties>>;
+
+  thumbnailRef?: React.RefObject<HTMLImageElement>;
 
   // Origin image Info
   imageInfo?: {
@@ -177,7 +184,10 @@ const Preview: React.FC<PreviewProps> = props => {
     fallback,
     movable = true,
     onClose,
-    open,
+    open: requestedOpen,
+    viewTransition = false,
+    viewTransitionName = 'rc-image',
+    thumbnailRef,
     afterOpenChange,
     maskClosable = true,
     icons = {},
@@ -206,6 +216,16 @@ const Preview: React.FC<PreviewProps> = props => {
   const imgRef = useRef<HTMLImageElement>(null);
   const wrapperRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLElement>(null);
+
+  const { open, transitioning, onAfterChange } = useViewTransition(
+    requestedOpen,
+    viewTransition && !imageRender ? thumbnailRef : null,
+    imgRef,
+    wrapperRef,
+    viewTransitionName,
+    src,
+    afterOpenChange,
+  );
 
   const groupContext = useContext(PreviewGroupContext);
   const showLeftOrRightSwitches = groupContext && count > 1;
@@ -382,7 +402,7 @@ const Preview: React.FC<PreviewProps> = props => {
       triggerRef.current?.focus?.();
       triggerRef.current = null;
     }
-    afterOpenChange?.(nextVisible);
+    onAfterChange(nextVisible);
   };
 
   // ========================== Portal ==========================
@@ -392,6 +412,9 @@ const Preview: React.FC<PreviewProps> = props => {
       setPortalRender(true);
     }
   }, [open]);
+
+  // The native transition needs the portal in the same commit as the visibility change.
+  const portalOpen = open && (portalRender || transitioning);
 
   const onEsc: PortalProps['onEsc'] = ({ top }) => {
     if (top) {
@@ -406,7 +429,7 @@ const Preview: React.FC<PreviewProps> = props => {
     }
   }, [open]);
 
-  useLockFocus(focusTrap && open && portalRender, () => wrapperRef.current);
+  useLockFocus(focusTrap && portalOpen, () => wrapperRef.current);
 
   // ========================== Render ==========================
   const bodyStyle: React.CSSProperties = {
@@ -418,15 +441,15 @@ const Preview: React.FC<PreviewProps> = props => {
 
   return (
     <Portal
-      open={portalRender && open}
+      open={portalOpen}
       autoDestroy={false}
       getContainer={getContainer}
       autoLock={lockScroll}
       onEsc={onEsc}
     >
       <CSSMotion
-        motionName={motionName}
-        visible={portalRender && open}
+        motionName={transitioning ? undefined : motionName}
+        visible={portalOpen}
         motionAppear
         motionEnter
         motionLeave

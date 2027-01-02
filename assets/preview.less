@@ -153,3 +153,61 @@
     }
   }
 }
+
+// Match Ant Design's default Image preview durations and Zoom easing curves.
+@motionDurationFast: 0.1s;
+@motionDurationMid: 0.2s;
+@motionDurationSlow: 0.3s;
+@motionEaseOutCirc: cubic-bezier(0.08, 0.82, 0.17, 1);
+@motionEaseInOutCirc: cubic-bezier(0.78, 0.14, 0.15, 0.86);
+
+::view-transition-group(rc-image-expand) {
+  animation-duration: @motionDurationSlow;
+  animation-timing-function: @motionEaseOutCirc;
+}
+
+::view-transition-group(rc-image-collapse) {
+  animation-duration: @motionDurationMid;
+  animation-timing-function: @motionEaseInOutCirc;
+}
+
+::view-transition-new(rc-image-expand-overlay),
+::view-transition-old(rc-image-collapse-overlay) {
+  animation-duration: @motionDurationSlow;
+  animation-timing-function: ease;
+}
+
+// Resize the uncropped preview throughout the morph. Cross-fading two snapshots
+// with different aspect ratios would show the cropped thumbnail twice.
+::view-transition-group(rc-image-expand),
+::view-transition-group(rc-image-collapse) {
+  z-index: 1;
+}
+
+::view-transition-image-pair(rc-image-expand),
+::view-transition-image-pair(rc-image-collapse) {
+  overflow: clip;
+}
+
+::view-transition-old(rc-image-expand),
+::view-transition-new(rc-image-collapse) {
+  display: none;
+}
+
+::view-transition-new(rc-image-expand),
+::view-transition-old(rc-image-collapse) {
+  height: 100%;
+  object-fit: cover;
+}
+
+::view-transition-new(rc-image-expand),
+::view-transition-old(rc-image-thumbnail) {
+  animation: none;
+}
+
+// Finish resizing before fading to the thumbnail and its cover.
+::view-transition-old(rc-image-collapse) {
+  animation-delay: @motionDurationMid;
+  animation-duration: @motionDurationFast;
+  animation-timing-function: linear;
+}

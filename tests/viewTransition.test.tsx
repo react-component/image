@@ -1,0 +1,247 @@
+import { act, fireEvent, render } from '@testing-library/react';
+import React from 'react';
+import Image from '../src';
+
+describe('preview.viewTransition', () => {
+  const original = document.startViewTransition;
+  const matchMedia = window.matchMedia;
+  const name = (node: HTMLElement) => node.style.viewTransitionName;
+  const named = () => Array.from(document.images).filter(node => name(node));
+
+  let update: ViewTransitionUpdateCallback;
+  let finish: () => void;
+  let skip: jest.Mock;
+  let start: jest.Mock;
+
+  beforeEach(() => {
+    jest.spyOn(HTMLImageElement.prototype, 'naturalWidth', 'get').mockReturnValue(200);
+    jest.spyOn(HTMLImageElement.prototype, 'complete', 'get').mockReturnValue(true);
+    jest.spyOn(HTMLImageElement.prototype, 'getBoundingClientRect').mockReturnValue({
+      width: 200,
+      height: 100,
+      left: 0,
+      right: 200,
+      top: 0,
+      bottom: 100,
+    } as DOMRect);
+    start = jest.fn(callback => {
+      update = callback;
+      const finished = new Promise<void>(resolve => {
+        finish = resolve;
+      });
+      skip = jest.fn(finish);
+      return { ready: Promise.resolve(), finished, skipTransition: skip };
+    });
+    document.startViewTransition = start;
+  });
+
+  afterEach(() => {
+    jest.restoreAllMocks();
+    document.startViewTransition = original;
+    window.matchMedia = matchMedia;
+  });
+
+  it('waits for controlled open and moves one name between the thumbnail and portal', async () => {
+    const afterOpenChange = jest.fn();
+    const image = (open: boolean) => (
+      <Image
+        src="thumb.jpg"
+        preview={{
+          src: 'full.jpg',
+          viewTransition: true,
+          viewTransitionName: 'gallery',
+          open,
+          afterOpenChange,
+        }}
+      />
+    );
+    const { container, rerender } = render(image(false));
+    const thumb = container.querySelector('img');
+    fireEvent.click(thumb);
+    expect(start).not.toHaveBeenCalled();
+    rerender(image(true));
+    expect(named()).toEqual([thumb]);
+    const sharedName = name(thumb);
+    expect(sharedName).toBe('gallery-expand');
+    await act(async () => {
+      await update();
+    });
+    const preview = document.querySelector<HTMLImageElement>('.rc-image-preview-img');
+    expect(preview.getAttribute('src')).toBe('full.jpg');
+    expect(named()).toEqual([preview]);
+    expect(name(preview)).toBe(sharedName);
+    expect(afterOpenChange).not.toHaveBeenCalled();
+    await act(async () => finish());
+    expect(afterOpenChange).toHaveBeenCalledWith(true);
+    expect(named()).toEqual([]);
+    expect(name(document.documentElement)).toBeFalsy();
+    rerender(image(false));
+    expect(name(preview)).toBe('gallery-collapse');
+    expect(named()).toEqual([preview]);
+    await act(async () => {
+      await update();
+    });
+    expect(named()).toEqual([thumb]);
+    await act(async () => finish());
+    expect(afterOpenChange).toHaveBeenLastCalledWith(false);
+    expect(named()).toEqual([]);
+  });
+
+  it('returns to the current registered image even when sources are identical', async () => {
+    const { container } = render(
+      <Image.PreviewGroup preview={{ viewTransition: true }}>
+        <Image src="same.jpg" />
+        <Image src="same.jpg" />
+      </Image.PreviewGroup>,
+    );
+    const [first, second] = Array.from(container.querySelectorAll('img'));
+    fireEvent.click(first);
+    expect(named()).toEqual([first]);
+    await act(async () => {
+      await update();
+      finish();
+    });
+    fireEvent.keyDown(window, { keyCode: 39 });
+    fireEvent.click(document.querySelector('.rc-image-preview-mask'));
+    // The outgoing snapshot keeps the current thumbnail visible under the moving preview.
+    expect(name(first.parentElement)).toBeFalsy();
+    expect(name(second.parentElement)).toBe('rc-image-thumbnail');
+    await act(async () => {
+      await update();
+    });
+    expect(name(second.parentElement)).toBeFalsy();
+    expect(named()).toEqual([second]);
+    await act(async () => finish());
+    expect(named()).toEqual([]);
+  });
+
+  it('ignores stale updates on reversal and cleans up on unmount', async () => {
+    const image = (open: boolean) => <Image src="a.jpg" preview={{ open, viewTransition: true }} />;
+    const { rerender, unmount } = render(image(false));
+    rerender(image(true));
+    rerender(image(false));
+    expect(skip).toHaveBeenCalled();
+    await act(async () => {
+      await update();
+    });
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
+    rerender(image(true));
+    unmount();
+    expect(skip).toHaveBeenCalled();
+    expect(name(document.documentElement)).toBeFalsy();
+  });
+
+  it('does not guess a thumbnail for items-only groups', () => {
+    const group = (open: boolean) => (
+      <Image.PreviewGroup items={['a.jpg']} preview={{ open, viewTransition: true }} />
+    );
+    const { rerender } = render(group(false));
+    rerender(group(true));
+    expect(document.querySelector('[role="dialog"]')).toBeTruthy();
+    rerender(group(false));
+    expect(start).not.toHaveBeenCalled();
+  });
+
+  it('falls back if the browser skips before taking the first snapshot', async () => {
+    start.mockImplementationOnce(callback => {
+      update = callback;
+      return { ready: Promise.reject(new Error('skipped')), finished: Promise.resolve() };
+    });
+    const { container } = render(<Image src="a.jpg" preview={{ viewTransition: true }} />);
+    await act(async () => {
+      fireEvent.click(container.querySelector('img'));
+    });
+    await act(async () => {
+      await update();
+    });
+    expect(document.querySelector('[role="dialog"]')).toBeTruthy();
+    expect(named()).toEqual([]);
+    expect(name(document.documentElement)).toBeFalsy();
+  });
+
+  it('keeps the preview open if the image cannot be decoded', async () => {
+    const { container } = render(
+      <Image src="a.jpg" preview={{ viewTransition: true, src: 'b.jpg' }} />,
+    );
+    fireEvent.click(container.querySelector('img'));
+    const thumb = container.querySelector('img');
+    jest.spyOn(HTMLImageElement.prototype, 'complete', 'get').mockImplementation(function () {
+      return this === thumb;
+    });
+    const decode = jest.fn().mockRejectedValue(new Error('decode failed'));
+    const previous = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, 'decode');
+    Object.defineProperty(HTMLImageElement.prototype, 'decode', {
+      value: decode,
+      configurable: true,
+    });
+    try {
+      await act(async () => {
+        await update();
+      });
+    } finally {
+      if (previous) {
+        Object.defineProperty(HTMLImageElement.prototype, 'decode', previous);
+      } else {
+        Reflect.deleteProperty(HTMLImageElement.prototype, 'decode');
+      }
+    }
+    expect(decode).toHaveBeenCalled();
+    expect(skip).toHaveBeenCalled();
+    expect(document.querySelector('[role="dialog"]')).toBeTruthy();
+    expect(named()).toEqual([]);
+  });
+
+  it('does not interrupt an active document transition', () => {
+    const other = { skipTransition: jest.fn() };
+    Object.defineProperty(document, 'activeViewTransition', { value: other, configurable: true });
+    try {
+      const { container } = render(<Image src="a.jpg" preview={{ viewTransition: true }} />);
+      fireEvent.click(container.querySelector('img'));
+      expect(start).not.toHaveBeenCalled();
+      expect(other.skipTransition).not.toHaveBeenCalled();
+      expect(document.querySelector('[role="dialog"]')).toBeTruthy();
+    } finally {
+      Reflect.deleteProperty(document, 'activeViewTransition');
+    }
+  });
+
+  it.each(['default', 'reduced motion', 'offscreen', 'imageRender', 'unavailable', 'throws'])(
+    'keeps preview functional for %s',
+    reason => {
+      if (reason === 'reduced motion') {
+        window.matchMedia = jest.fn().mockReturnValue({ matches: true });
+      }
+      if (reason === 'unavailable') {
+        document.startViewTransition = undefined;
+      }
+      if (reason === 'throws') {
+        start.mockImplementation(() => {
+          throw new Error('skipped');
+        });
+      }
+      const { container } = render(
+        <Image
+          src="a.jpg"
+          preview={{
+            viewTransition: reason !== 'default',
+            imageRender: reason === 'imageRender' ? node => node : undefined,
+          }}
+        />,
+      );
+      const thumb = container.querySelector('img');
+      if (reason === 'offscreen') {
+        const rect = thumb.getBoundingClientRect();
+        thumb.getBoundingClientRect = () => ({
+          ...rect,
+          top: window.innerHeight,
+          bottom: window.innerHeight + rect.height,
+        });
+      }
+      fireEvent.click(thumb);
+      expect(start).toHaveBeenCalledTimes(reason === 'throws' ? 1 : 0);
+      expect(document.querySelector('[role="dialog"]')).toBeTruthy();
+      expect(named()).toEqual([]);
+      expect(name(document.documentElement)).toBeFalsy();
+    },
+  );
+});

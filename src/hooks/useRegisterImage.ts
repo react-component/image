@@ -11,7 +11,9 @@ export default function useRegisterImage(canPreview: boolean, data: ImageElement
   });
   const groupContext = React.useContext(PreviewGroupContext);
 
+  const thumbnailRef = React.useRef<HTMLImageElement>(null);
   const registerData = {
+    thumbnailRef,
     data,
     canPreview,
   };
@@ -31,5 +33,5 @@ export default function useRegisterImage(canPreview: boolean, data: ImageElement
     }
   }, [canPreview, data]);
 
-  return id;
+  return [id, thumbnailRef] as const;
 }
